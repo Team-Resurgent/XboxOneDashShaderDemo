@@ -9,6 +9,8 @@ Included shaders: Spotlight, Scarlett Ripple, Bar, Dash OG, Gooey, Light Mote,
 and Scarlett Wave. (Not included: `ImageEffectsShader`, a live-capture
 compositor that needs real input textures this standalone app doesn't have.)
 
+Demo video: https://youtu.be/T7mt_sL7f40
+
 ## Building (Windows)
 
 Requires Visual Studio with the C++ build tools (Desktop development with C++).
