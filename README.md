@@ -1,0 +1,48 @@
+# Xbox One Dashboard Shader Demo
+
+Runs the background/dynamic-wallpaper HLSL shaders recovered from the Xbox One
+dashboard and Settings UWP app packages (`Xbox.Dashboard` / `Microsoft.Xbox.Settings`)
+as a standalone Win32 + Direct3D 11 app, so you can see what each one actually
+looks like animated, outside the console.
+
+Included shaders: Spotlight, Scarlett Ripple, Bar, Dash OG, Gooey, Light Mote,
+Scarlett Wave, and Image Effects (the last one is a live-capture compositor;
+it runs here with all effects disabled and a placeholder background, since
+the real input textures aren't available outside the dashboard).
+
+## Building (Windows)
+
+Requires Visual Studio with the C++ build tools (Desktop development with C++).
+
+```powershell
+powershell -ExecutionPolicy Bypass -File build.ps1
+```
+
+Produces `build\ShaderDemo.exe`.
+
+## Running
+
+```
+build\ShaderDemo.exe
+```
+
+- **Left / Right** - previous / next shader
+- **1-8** - jump directly to a shader
+- **Up / Down** - previous / next color theme (accent color)
+- **Escape** - quit
+
+### Demo recording
+
+```
+build\ShaderDemo.exe --demo
+```
+
+Cycles every shader (and every color theme, for the shaders that have one),
+overlays an on-screen label, and records an MP4 (`build\demo.mp4`) via
+[ffmpeg](https://ffmpeg.org/) (must be on `PATH`). Runs unattended - useful
+for CI - and falls back to the WARP software rasterizer if no GPU is present.
+
+## Shader sources
+
+Shaders live under `Shaders/` and are compiled from source at startup, so you
+can tweak them and just relaunch the app to see the result.
