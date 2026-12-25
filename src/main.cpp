@@ -575,8 +575,8 @@ namespace
     struct DemoClip { int shaderIndex; int themeIndex; float durationSec; };
 
     const int kDemoFps = 30;
-    const float kDemoThemedClipSec = 1.0f;   // per theme, for shaders that support one
-    const float kDemoPlainClipSec = 2.5f;    // for shaders with no theme color (DashOG)
+    const float kDemoThemedClipSec = 2.0f;   // per theme, for shaders that support one
+    const float kDemoPlainClipSec = 8.0f;    // for shaders with no theme color (DashOG) - it only gets one clip, so give it more screen time
 
     std::vector<DemoClip> BuildDemoSchedule()
     {

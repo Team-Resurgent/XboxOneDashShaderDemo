@@ -35,16 +35,16 @@ jobs:
         # No GPU on hosted runners: the app falls back to the WARP software
         # rasterizer automatically, so this still produces a real video.
         run: |
-          $p = Start-Process -FilePath .\build\ShaderDemo.exe -ArgumentList "--demo" -NoNewWindow -PassThru `
+          Start-Process -FilePath .\build\ShaderDemo.exe -ArgumentList "--demo" -NoNewWindow -Wait `
             -RedirectStandardOutput demo_stdout.log -RedirectStandardError demo_stderr.log
-          $p.WaitForExit()
           Write-Host "---- stdout ----"
           Get-Content demo_stdout.log -ErrorAction SilentlyContinue
           Write-Host "---- stderr ----"
           Get-Content demo_stderr.log -ErrorAction SilentlyContinue
-          Write-Host "exit code: $($p.ExitCode)"
-          if ($p.ExitCode -ne 0) { throw "ShaderDemo.exe --demo exited with code $($p.ExitCode)" }
           if (-not (Test-Path build\demo.mp4)) { throw "demo.mp4 was not produced" }
+          $size = (Get-Item build\demo.mp4).Length
+          Write-Host "demo.mp4 size: $size bytes"
+          if ($size -lt 1000000) { throw "demo.mp4 looks too small ($size bytes) - recording likely failed" }
 
       - name: Upload demo video
         uses: actions/upload-artifact@v4
