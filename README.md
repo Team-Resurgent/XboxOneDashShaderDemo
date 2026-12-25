@@ -11,6 +11,13 @@ compositor that needs real input textures this standalone app doesn't have.)
 
 Demo video: https://youtu.be/T7mt_sL7f40
 
+| | |
+|---|---|
+| ![Spotlight](docs/screenshots/spotlight_green.png) Spotlight (Green) | ![Scarlett Ripple](docs/screenshots/scarlett_ripple_blue.png) Scarlett Ripple (Blue) |
+| ![Bar](docs/screenshots/bar_orange.png) Bar (Orange) | ![Gooey](docs/screenshots/gooey_magenta.png) Gooey (Magenta) |
+| ![Light Mote](docs/screenshots/light_mote_red.png) Light Mote (Red) | ![Scarlett Wave](docs/screenshots/scarlett_wave_purple.png) Scarlett Wave (Purple) |
+| ![Dash OG](docs/screenshots/dash_og.png) Dash OG | |
+
 ## Building (Windows)
 
 Requires Visual Studio with the C++ build tools (Desktop development with C++).
