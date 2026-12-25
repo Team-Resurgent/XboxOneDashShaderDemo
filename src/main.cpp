@@ -578,6 +578,18 @@ namespace
     const float kDemoThemedClipSec = 2.0f;   // per theme, for shaders that support one
     const float kDemoPlainClipSec = 8.0f;    // for shaders with no theme color (DashOG) - it only gets one clip, so give it more screen time
 
+    // Scarlett Wave's white edge-glow line is gated by a long, mostly-dark
+    // cycle in the shader itself (on for ~34s, off for ~38s, repeating every
+    // 72s - see GetPixel's "(lineTime / 24.0) % 3 < 1.0" check). A 2s themed
+    // clip landing in a dark stretch of the global, continuously-running
+    // virtualTime would show no highlight at all. So Wave's clips run on
+    // their own local time, seeded once (on entering the Wave block) into
+    // the middle of a verified "on" window (t in roughly [3, 37] shows a
+    // highlight somewhere on screen) and then left to keep advancing
+    // normally across all ten theme clips, instead of resetting every clip
+    // or inheriting the shared virtualTime.
+    const float kWaveClipTimeBias = 10.0f;
+
     std::vector<DemoClip> BuildDemoSchedule()
     {
         std::vector<DemoClip> clips;
@@ -668,6 +680,8 @@ namespace
         float virtualTime = 0.0f;
         const float dt = 1.0f / kDemoFps;
         bool aborted = false;
+        float waveLocalTime = kWaveClipTimeBias;
+        bool wasWave = false;
 
         for (size_t clipIndex = 0; clipIndex < schedule.size() && !aborted; ++clipIndex)
         {
@@ -689,12 +703,23 @@ namespace
                 snprintf(label, sizeof(label), "%s", kShaders[clip.shaderIndex].name);
             UpdateOverlayLabel(label);
 
+            bool isWave = (kShaders[clip.shaderIndex].cbufferKind == 4);
+            // Seed the bias once, on entering the Wave block; subsequent Wave
+            // clips keep advancing from there instead of resetting, so the
+            // sweep varies naturally across themes rather than repeating
+            // identically - it's just guaranteed to start inside a known lit
+            // window rather than wherever the shared virtualTime happens to be.
+            if (isWave && !wasWave) waveLocalTime = kWaveClipTimeBias;
+            wasWave = isWave;
+
             int frameCount = (int)(clip.durationSec * kDemoFps);
             for (int f = 0; f < frameCount; ++f)
             {
                 if (!PumpMessagesNonBlocking()) { aborted = true; break; }
 
-                Render(virtualTime, 0);
+                float renderTime = isWave ? waveLocalTime : virtualTime;
+                Render(renderTime, 0);
+                if (isWave) waveLocalTime += dt;
                 virtualTime += dt;
 
                 g_context->CopyResource(staging.Get(), backBuffer.Get());
