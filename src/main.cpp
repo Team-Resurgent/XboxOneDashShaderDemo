@@ -7,7 +7,7 @@
 //
 // Controls:
 //   Left / Right arrow   - previous / next shader
-//   1-8                  - jump directly to a shader
+//   1-7                  - jump directly to a shader
 //   Up / Down arrow       - previous / next color theme (accent color)
 //   Escape                - quit
 //
@@ -19,14 +19,10 @@
 // The shaders are compiled from source at startup with D3DCompileFromFile,
 // from the Shaders\ folder next to this project (see GetShadersDir()).
 //
-// Notes on ImageEffectsShader: in the real dashboard this is a compositor
+// Not included: ImageEffectsShader. In the real dashboard it's a compositor
 // that blends a live background capture with up to 8 timed transition
-// effects (image reveals, light flares, ripple distortions) sampled from
-// nine extra textures. Here it is driven with all effects disabled (an
-// all-zero constant buffer) and a procedurally generated placeholder
-// background texture, so it renders correctly but shows a plain static
-// background rather than a live dashboard capture - that's expected, the
-// real input textures aren't something this demo has access to.
+// effects sampled from nine extra textures this standalone demo has no
+// access to, so it isn't a real animated effect to show here.
 
 #ifndef UNICODE
 #define UNICODE
@@ -107,32 +103,33 @@ using Microsoft::WRL::ComPtr;
 namespace
 {
     const UINT kWidth = 1920, kHeight = 1080;
-    const size_t kMaxCBufferBytes = 784; // size of the largest shader's cbuffer (ImageEffectsShader)
+    const size_t kMaxCBufferBytes = 112; // size of the largest shader's cbuffer (Scarlett Wave)
 
     struct ShaderEntry
     {
         const wchar_t* file;
         const char* name;
         int cbufferKind; // selects which FillConstants case applies
-        bool needsTextures;
     };
 
+    // Not included: ImageEffectsShader - a live-capture compositor that needs
+    // real input textures this standalone demo doesn't have (see the header
+    // comment at the top of this file).
+    //
     // cbufferKind values, matching the layouts in Shaders\*.hlsl:
     //   0 Spotlight: time,pad,pad,pad, float4 colors[3]
     //   1 TwoColor:  time,pad,pad,pad, float4 defaultColor, float4 themeColor   (Ripple/Bar/Gooey)
     //   2 TimeOnly:  time,pad,pad,pad                                           (DashOG)
     //   3 LightMote: time, resX, resY, isIdle, float4 defaultColor
     //   4 Wave:      time,pad,pad,pad, float4 defaultColor, float4 bandColors[5]
-    //   5 ImageFx:   all zero (effects disabled), see needsTextures
     const ShaderEntry kShaders[] = {
-        { L"SpotlightShader.hlsl",      "Spotlight",       0, false },
-        { L"ScarlettRippleShader.hlsl", "Scarlett Ripple", 1, false },
-        { L"BarShader.hlsl",            "Bar",             1, false },
-        { L"DashOGShader.hlsl",         "Dash OG",         2, false },
-        { L"GooeyShader.hlsl",          "Gooey",           1, false },
-        { L"LightMoteShader.hlsl",      "Light Mote",      3, false },
-        { L"ScarlettWaveShader.hlsl",   "Scarlett Wave",   4, false },
-        { L"ImageEffectsShader.hlsl",   "Image Effects (compositor, placeholder bg)", 5, true },
+        { L"SpotlightShader.hlsl",      "Spotlight",       0 },
+        { L"ScarlettRippleShader.hlsl", "Scarlett Ripple", 1 },
+        { L"BarShader.hlsl",            "Bar",             1 },
+        { L"DashOGShader.hlsl",         "Dash OG",         2 },
+        { L"GooeyShader.hlsl",          "Gooey",           1 },
+        { L"LightMoteShader.hlsl",      "Light Mote",      3 },
+        { L"ScarlettWaveShader.hlsl",   "Scarlett Wave",   4 },
     };
     const int kShaderCount = (int)(sizeof(kShaders) / sizeof(kShaders[0]));
 
@@ -170,12 +167,12 @@ namespace
     ComPtr<ID3D11RasterizerState> g_rasterState;
     ComPtr<ID3D11DepthStencilState> g_depthState;
     ComPtr<ID3D11SamplerState> g_sampler;
-    ComPtr<ID3D11ShaderResourceView> g_placeholderBgSrv;
-    ComPtr<ID3D11ShaderResourceView> g_blackSrv;
 
     ComPtr<ID3D11PixelShader> g_pixelShaders[kShaderCount];
     bool g_shaderOk[kShaderCount] = {};
     int g_currentShader = 0;
+    bool g_autoCycle = true;
+    const float kAutoCycleIntervalSec = 6.0f;
 
     // On-screen label overlay (shown only in --demo recordings, since the
     // recorded video doesn't carry the window title bar text).
@@ -309,43 +306,6 @@ namespace
         sampDesc.ComparisonFunc = D3D11_COMPARISON_NEVER;
         sampDesc.MaxLOD = D3D11_FLOAT32_MAX;
         g_device->CreateSamplerState(&sampDesc, g_sampler.GetAddressOf());
-
-        // Procedural placeholder "background capture" for ImageEffectsShader
-        // (a soft diagonal gradient, just so there's something to look at).
-        const int bgSize = 256;
-        std::vector<uint32_t> pixels(bgSize * bgSize);
-        for (int y = 0; y < bgSize; ++y)
-            for (int x = 0; x < bgSize; ++x)
-            {
-                float u = (float)x / bgSize, v = (float)y / bgSize;
-                uint8_t r = (uint8_t)(16 + 40 * u);
-                uint8_t g = (uint8_t)(60 + 80 * (1.0f - v));
-                uint8_t b = (uint8_t)(40 + 60 * v);
-                pixels[y * bgSize + x] = 0xFF000000u | (b << 16) | (g << 8) | r;
-            }
-        D3D11_TEXTURE2D_DESC texDesc{};
-        texDesc.Width = texDesc.Height = bgSize;
-        texDesc.MipLevels = 1;
-        texDesc.ArraySize = 1;
-        texDesc.Format = DXGI_FORMAT_R8G8B8A8_UNORM;
-        texDesc.SampleDesc.Count = 1;
-        texDesc.Usage = D3D11_USAGE_IMMUTABLE;
-        texDesc.BindFlags = D3D11_BIND_SHADER_RESOURCE;
-        D3D11_SUBRESOURCE_DATA texData{ pixels.data(), bgSize * 4, 0 };
-        ComPtr<ID3D11Texture2D> bgTex;
-        g_device->CreateTexture2D(&texDesc, &texData, bgTex.GetAddressOf());
-        g_device->CreateShaderResourceView(bgTex.Get(), nullptr, g_placeholderBgSrv.GetAddressOf());
-
-        // 1x1 black dummy, bound to the extra/ripple slots ImageEffectsShader never
-        // samples while every effect is disabled (kept bound just to avoid leaving
-        // shader resource slots unset).
-        uint32_t black = 0xFF000000u;
-        D3D11_TEXTURE2D_DESC smallDesc = texDesc;
-        smallDesc.Width = smallDesc.Height = 1;
-        D3D11_SUBRESOURCE_DATA smallData{ &black, 4, 0 };
-        ComPtr<ID3D11Texture2D> blackTex;
-        g_device->CreateTexture2D(&smallDesc, &smallData, blackTex.GetAddressOf());
-        g_device->CreateShaderResourceView(blackTex.Get(), nullptr, g_blackSrv.GetAddressOf());
 
         CreateUiOverlayResources();
     }
@@ -563,7 +523,6 @@ namespace
             for (int b = 0; b < 5; ++b) memcpy(&f[8 + b * 4], accent, 16);
             break;
         }
-        case 5: // ImageEffects: all effects disabled -> buffer stays all-zero.
         default:
             break;
         }
@@ -602,18 +561,6 @@ namespace
         g_context->PSSetShader(g_pixelShaders[g_currentShader].Get(), nullptr, 0);
         g_context->PSSetConstantBuffers(0, 1, g_constantBuffer.GetAddressOf());
 
-        if (kShaders[g_currentShader].needsTextures)
-        {
-            ID3D11ShaderResourceView* srvs[10] = {
-                g_placeholderBgSrv.Get(),
-                g_blackSrv.Get(), g_blackSrv.Get(), g_blackSrv.Get(), g_blackSrv.Get(),
-                g_blackSrv.Get(), g_blackSrv.Get(), g_blackSrv.Get(), g_blackSrv.Get(),
-                g_blackSrv.Get(),
-            };
-            g_context->PSSetShaderResources(0, 10, srvs);
-            g_context->PSSetSamplers(0, 1, g_sampler.GetAddressOf());
-        }
-
         g_context->Draw(4, 0);
 
         if (g_demoMode) DrawOverlay();
@@ -629,7 +576,7 @@ namespace
 
     const int kDemoFps = 30;
     const float kDemoThemedClipSec = 1.0f;   // per theme, for shaders that support one
-    const float kDemoPlainClipSec = 2.5f;    // for shaders with no theme color (DashOG, ImageEffects)
+    const float kDemoPlainClipSec = 2.5f;    // for shaders with no theme color (DashOG)
 
     std::vector<DemoClip> BuildDemoSchedule()
     {
@@ -637,7 +584,6 @@ namespace
         for (int s = 0; s < kShaderCount; ++s)
         {
             int kind = kShaders[s].cbufferKind;
-            if (kind == 5) continue; // ImageEffects: compositor with no real animated effect to show standalone
             bool themed = (kind != 2); // DashOG ignores the accent color
             if (themed)
             {
@@ -731,7 +677,7 @@ namespace
                 kThemes[clip.themeIndex].name);
             SetWindowTextA(g_hwnd, title);
 
-            bool themed = (kShaders[clip.shaderIndex].cbufferKind != 2 && kShaders[clip.shaderIndex].cbufferKind != 5);
+            bool themed = (kShaders[clip.shaderIndex].cbufferKind != 2);
             char label[256];
             if (themed)
                 snprintf(label, sizeof(label), "%s  -  Theme: %s", kShaders[clip.shaderIndex].name, kThemes[clip.themeIndex].name);
@@ -796,11 +742,13 @@ namespace
 
     void UpdateTitle()
     {
-        char title[320];
-        snprintf(title, sizeof(title), "Xbox One Dashboard Shader Demo  -  [%d/%d] %s%s  -  Theme: %s  (Left/Right or 1-8: shader, Up/Down: theme, Esc: quit)",
+        char title[360];
+        snprintf(title, sizeof(title), "Xbox One Dashboard Shader Demo  -  [%d/%d] %s%s  -  Theme: %s  %s(Left/Right or 1-%d: shader, Up/Down: theme, Esc: quit)",
             g_currentShader + 1, kShaderCount, kShaders[g_currentShader].name,
             g_shaderOk[g_currentShader] ? "" : "  (FAILED TO COMPILE)",
-            kThemes[g_currentTheme].name);
+            kThemes[g_currentTheme].name,
+            g_autoCycle ? "[auto-cycling]  " : "",
+            kShaderCount);
         SetWindowTextA(g_hwnd, title);
     }
 
@@ -818,10 +766,12 @@ namespace
                 PostQuitMessage(0);
                 return 0;
             case VK_LEFT:
+                g_autoCycle = false;
                 g_currentShader = (g_currentShader - 1 + kShaderCount) % kShaderCount;
                 UpdateTitle();
                 return 0;
             case VK_RIGHT:
+                g_autoCycle = false;
                 g_currentShader = (g_currentShader + 1) % kShaderCount;
                 UpdateTitle();
                 return 0;
@@ -836,6 +786,7 @@ namespace
             default:
                 if (wParam >= '1' && wParam <= '0' + kShaderCount)
                 {
+                    g_autoCycle = false;
                     g_currentShader = (int)(wParam - '1');
                     UpdateTitle();
                     return 0;
@@ -924,6 +875,7 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, LPWSTR cmdLine, int)
     }
 
     auto start = std::chrono::steady_clock::now();
+    int lastAutoCycleShader = -1;
     MSG msg{};
     while (msg.message != WM_QUIT)
     {
@@ -934,6 +886,18 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, LPWSTR cmdLine, int)
             continue;
         }
         float t = std::chrono::duration<float>(std::chrono::steady_clock::now() - start).count();
+
+        if (g_autoCycle)
+        {
+            int shaderSlot = (int)(t / kAutoCycleIntervalSec) % kShaderCount;
+            if (shaderSlot != lastAutoCycleShader)
+            {
+                lastAutoCycleShader = shaderSlot;
+                g_currentShader = shaderSlot;
+                UpdateTitle();
+            }
+        }
+
         Render(t);
     }
     return 0;

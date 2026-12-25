@@ -6,9 +6,8 @@ as a standalone Win32 + Direct3D 11 app, so you can see what each one actually
 looks like animated, outside the console.
 
 Included shaders: Spotlight, Scarlett Ripple, Bar, Dash OG, Gooey, Light Mote,
-Scarlett Wave, and Image Effects (the last one is a live-capture compositor;
-it runs here with all effects disabled and a placeholder background, since
-the real input textures aren't available outside the dashboard).
+and Scarlett Wave. (Not included: `ImageEffectsShader`, a live-capture
+compositor that needs real input textures this standalone app doesn't have.)
 
 ## Building (Windows)
 
@@ -26,8 +25,11 @@ Produces `build\ShaderDemo.exe`.
 build\ShaderDemo.exe
 ```
 
-- **Left / Right** - previous / next shader
-- **1-8** - jump directly to a shader
+Starts auto-cycling through every shader (every 6s) until you take manual
+control:
+
+- **Left / Right** - previous / next shader (stops auto-cycling)
+- **1-7** - jump directly to a shader (stops auto-cycling)
 - **Up / Down** - previous / next color theme (accent color)
 - **Escape** - quit
 

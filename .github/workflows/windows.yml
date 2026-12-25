@@ -31,10 +31,20 @@ jobs:
             Shaders/
 
       - name: Record demo video
-        run: .\build\ShaderDemo.exe --demo
         shell: powershell
         # No GPU on hosted runners: the app falls back to the WARP software
         # rasterizer automatically, so this still produces a real video.
+        run: |
+          $p = Start-Process -FilePath .\build\ShaderDemo.exe -ArgumentList "--demo" -NoNewWindow -PassThru `
+            -RedirectStandardOutput demo_stdout.log -RedirectStandardError demo_stderr.log
+          $p.WaitForExit()
+          Write-Host "---- stdout ----"
+          Get-Content demo_stdout.log -ErrorAction SilentlyContinue
+          Write-Host "---- stderr ----"
+          Get-Content demo_stderr.log -ErrorAction SilentlyContinue
+          Write-Host "exit code: $($p.ExitCode)"
+          if ($p.ExitCode -ne 0) { throw "ShaderDemo.exe --demo exited with code $($p.ExitCode)" }
+          if (-not (Test-Path build\demo.mp4)) { throw "demo.mp4 was not produced" }
 
       - name: Upload demo video
         uses: actions/upload-artifact@v4
