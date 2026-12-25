@@ -638,9 +638,13 @@ namespace
         if (!CreatePipe(&pipeRead, &pipeWrite, &sa, 1 << 20)) return false;
         SetHandleInformation(pipeWrite, HANDLE_FLAG_INHERIT, 0); // child only inherits the read end
 
+        // The staging texture (and swap chain) is DXGI_FORMAT_R8G8B8A8_UNORM,
+        // i.e. byte order R,G,B,A in memory - must tell ffmpeg "rgba", not
+        // "bgra", or it swaps the red/blue channels across the whole video
+        // (e.g. the Blue theme would come out looking orange).
         wchar_t cmd[1024];
         swprintf(cmd, 1024,
-            L"ffmpeg -y -f rawvideo -pix_fmt bgra -s %ux%u -r %d -i - "
+            L"ffmpeg -y -f rawvideo -pix_fmt rgba -s %ux%u -r %d -i - "
             L"-c:v libx264 -preset fast -crf 18 -pix_fmt yuv420p \"%s\"",
             kWidth, kHeight, kDemoFps, outputPath.c_str());
 
@@ -760,6 +764,13 @@ namespace
             PostQuitMessage(0);
             return 0;
         case WM_KEYDOWN:
+            // While --demo is recording, the schedule in RunDemoRecording owns
+            // g_currentShader/g_currentTheme exclusively; any stray keystroke
+            // reaching the window (e.g. held/repeating keys, focus changes)
+            // must not be allowed to desync them from the on-screen label,
+            // which only redraws once per clip.
+            if (g_demoMode)
+                break;
             switch (wParam)
             {
             case VK_ESCAPE:
